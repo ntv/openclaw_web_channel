@@ -28,7 +28,34 @@ test('manifest declares exactly one category and the aichat channel', () => {
   assert.deepEqual(manifest.categories, ['channels']);
   assert.ok(manifest.channels.includes('aichat'));
   assert.equal(manifest.channelConfigs?.aichat?.schema?.properties?.baseUrl?.type, 'string');
-  assert.equal(manifest.homepage, 'https://www.botctrl.cn/');
+});
+
+// Top-level PluginManifest fields in OpenClaw 2026.12.19. ClawHub's inspector
+// compares the manifest with the target OpenClaw release and warns about fields
+// that are not in this set (homepage, for example, was added after 0.2.3).
+const OPENCLAW_MANIFEST_FIELDS = new Set([
+  'id', 'configSchema', 'categories', 'backupResources', 'requiresPlugins',
+  'enabledByDefault', 'enabledByDefaultOnPlatforms', 'generationOverlap',
+  'legacyPluginIds', 'autoEnableWhenConfiguredProviders', 'kind', 'memoryBackends',
+  'contextEngineIds', 'reload', 'channels', 'channelAccountKeyPolicies', 'providers',
+  'providerNames', 'managesOwnAvailability', 'providerCatalogEntry',
+  'capabilityCatalogEntry', 'modelSupport', 'modelCatalog', 'modelPricing',
+  'modelIdNormalization', 'providerEndpoints', 'providerRequest',
+  'secretProviderIntegrations', 'cliBackends', 'syntheticAuthRefs',
+  'nonSecretAuthMarkers', 'commandAliases', 'cliCommands', 'providerUsageAuthEnvVars',
+  'providerAuthAliases', 'providerAuthChoices', 'activation', 'setup', 'doctorContract',
+  'doctorHealthChecks', 'sessionRouteStateOwners', 'qaRunners', 'dashboard', 'controlUi',
+  'uiCapabilities', 'themes', 'mcpServers', 'skills', 'agentSkillsDir', 'name',
+  'description', 'recommendedPrompts', 'catalog', 'version', 'uiHints', 'configGroups',
+  'contracts', 'decisionModels', 'transcriptSources', 'recipes',
+  'mediaUnderstandingProviderMetadata', 'imageGenerationProviderMetadata',
+  'videoGenerationProviderMetadata', 'musicGenerationProviderMetadata', 'toolMetadata',
+  'configContracts', 'channelConfigs',
+]);
+
+test('manifest uses only top-level fields supported by OpenClaw 2026.12.19', () => {
+  const unknown = Object.keys(manifest).filter((key) => !OPENCLAW_MANIFEST_FIELDS.has(key));
+  assert.deepEqual(unknown, []);
 });
 
 test('the bundled catalog icon is a small PNG', () => {

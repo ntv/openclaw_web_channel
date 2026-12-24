@@ -164,6 +164,8 @@ clawhub package publish . --wait
 
 The Git checkout is the preferred source so ClawHub can record the repository and commit. Commit your changes before publishing.
 
+ClawHub's inspector compares `openclaw.plugin.json` with the target OpenClaw `PluginManifest` type and warns about unsupported top-level fields. OpenClaw 2026.12.19 does not include `homepage` in that type yet, so the manifest omits it; the repository and homepage links stay in `package.json`.
+
 ## Limits and security
 
 - 1:1 only: no group chat, media, attachments, reactions, or threads.

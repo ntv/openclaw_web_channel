@@ -2,7 +2,6 @@
   "id": "aichat",
   "name": "openclaw_web_channel",
   "description": "BotCtrl web channel for OpenClaw: a 1:1 direct-message conversation with your OpenClaw agent through any browser.",
-  "homepage": "https://www.botctrl.cn/",
   "categories": ["channels"],
   "channels": ["aichat"],
   "cliCommands": [{ "name": "aichat", "description": "aichat channel management", "hasSubcommands": true }],
