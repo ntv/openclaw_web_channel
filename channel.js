@@ -1,26 +1,11 @@
 import { createChatChannelPlugin, createChannelPluginBase } from 'openclaw/plugin-sdk/channel-core';
 import { dispatchInboundDirectDm } from 'openclaw/plugin-sdk/channel-inbound';
-import { loadCreds, clearCreds, login, sendMessage, sendAck, presence, splitText, resolveBaseUrl } from './api.js';
+import { clearCreds, login, sendMessage, sendAck, presence, splitText } from './api.js';
+import { accountFrom, defaultAccountId, listAccountIds } from './accounts.js';
 
 const sessions = new Map();
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function isDisabledError(e) { return !!e && (e.code === 'agent_disabled' || e.code === 'owner_disabled'); }
-
-function accountFrom(cfg) {
-  const section = (cfg && cfg.channels && cfg.channels.aichat) || {};
-  const file = loadCreds() || {};
-  const sectionApiKey = section.apiKey ? String(section.apiKey) : '';
-  const baseUrl = resolveBaseUrl(sectionApiKey, section.baseUrl || file.baseUrl, file);
-  const apiKey = sectionApiKey || file.apiKey || '';
-  return {
-    accountId: 'default',
-    baseUrl: baseUrl,
-    apiKey: apiKey,
-    allowFrom: Array.isArray(section.allowFrom) ? section.allowFrom.map(String) : [],
-    enabled: section.enabled !== false && !!baseUrl && !!apiKey,
-    configured: !!baseUrl && !!apiKey
-  };
-}
 
 async function ensureSession(account) {
   let s = sessions.get(account.accountId);
@@ -48,8 +33,8 @@ async function sendReply(account, text, replyTo) {
 }
 
 async function startAccount(ctx) {
-  const account = ctx.account || accountFrom(ctx.cfg);
-  const accountId = account.accountId || 'default';
+  const account = ctx.account || accountFrom(ctx.cfg, ctx.accountId);
+  const accountId = account.accountId || ctx.accountId || 'default';
   const log = ctx.log || {};
   let stopped = false;
   let removed = false;
@@ -163,8 +148,8 @@ async function startAccount(ctx) {
         }
         try { await reader.cancel(); } catch (e) {}
         if (removed) {
-          log.info && log.info('aichat: agent removed by platform, clearing credentials');
-          clearCreds();
+          log.info && log.info('aichat: agent removed by platform, clearing credentials for ' + accountId);
+          clearCreds(accountId);
           break;
         }
         if (suspendedEvent) {
@@ -180,8 +165,8 @@ async function startAccount(ctx) {
         if (stopped) break;
         if (e && e.message === 'reauth') { await wait(100); continue; }
         if (e && (e.status === 401 || e.code === 'api_key_invalid' || e.code === 'agent_removed')) {
-          log.warn && log.warn('aichat: authentication failed or agent removed, clearing credentials and stopping');
-          clearCreds();
+          log.warn && log.warn('aichat: authentication failed or agent removed, clearing credentials for ' + accountId + ' and stopping');
+          clearCreds(accountId);
           terminal = true;
           break;
         }
@@ -212,12 +197,12 @@ const base = createChannelPluginBase({
   meta: { id: 'aichat', label: 'aichat', selectionLabel: 'aichat', detailLabel: 'aichat', blurb: 'aichat 1:1 DM channel' },
   capabilities: { chatTypes: ['direct'], media: false, reactions: false, threads: false, nativeCommands: false, blockStreaming: false },
   config: {
-    listAccountIds: function () { return ['default']; },
-    defaultAccountId: function () { return 'default'; },
-    resolveAccount: function (cfg) { return accountFrom(cfg); },
+    listAccountIds: function (cfg) { return listAccountIds(cfg); },
+    defaultAccountId: function (cfg) { return defaultAccountId(cfg); },
+    resolveAccount: function (cfg, accountId) { return accountFrom(cfg, accountId); },
     isEnabled: function (account) { return !!account.enabled; },
     isConfigured: function (account) { return !!account.configured; },
-    describeAccount: function (account) { return { accountId: 'default', enabled: !!account.enabled, configured: !!account.configured }; }
+    describeAccount: function (account) { return { accountId: account.accountId, enabled: !!account.enabled, configured: !!account.configured }; }
   }
 });
 base.gateway = { apiVersion: 2, startAccount: startAccount };
@@ -238,7 +223,8 @@ export const aichatPlugin = createChatChannelPlugin({
     attachedResults: {
       channel: 'aichat',
       sendText: async function (params) {
-        const account = accountFrom(params.cfg);
+        const accountId = params.accountId || defaultAccountId(params.cfg);
+        const account = accountFrom(params.cfg, accountId);
         await sendReply(account, String(params.text || ''), undefined);
         return { messageId: 'aichat-sent-' + Date.now() };
       }

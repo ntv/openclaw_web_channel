@@ -6,15 +6,67 @@ export function stateDir() { return process.env.OPENCLAW_STATE_DIR || path.join(
 export function aichatDir() { const d = path.join(stateDir(), 'aichat'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; }
 export function credsPath() { return path.join(aichatDir(), 'credentials.json'); }
 
-export function loadCreds() {
-  try { return JSON.parse(fs.readFileSync(credsPath(), 'utf8')); } catch (e) { return null; }
+export function loadAllCreds() {
+  let data = null;
+  try { data = JSON.parse(fs.readFileSync(credsPath(), 'utf8')); } catch (e) { return { version: 2, agents: {} }; }
+  if (data && data.agents && typeof data.agents === 'object') {
+    return { version: 2, agents: data.agents };
+  }
+  // Version 1 stored one shared credential. It belongs to the default OpenClaw
+  // agent until the user connects another agent explicitly.
+  if (data && data.apiKey) {
+    return { version: 2, agents: { main: { ...data, openclawAgent: 'main' } } };
+  }
+  return { version: 2, agents: {} };
 }
-export function saveCreds(c) {
+
+function writeAllCreds(all) {
   const file = credsPath();
-  fs.writeFileSync(file, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
+  fs.writeFileSync(file, JSON.stringify(all, null, 2) + '\n', { mode: 0o600 });
   try { fs.chmodSync(file, 0o600); } catch (e) {}
 }
-export function clearCreds() { try { fs.unlinkSync(credsPath()); } catch (e) {} }
+
+export function loadCreds(accountId) {
+  const id = String(accountId || 'default');
+  return loadAllCreds().agents[id] || null;
+}
+
+export function saveCreds(accountId, c) {
+  const id = String(accountId);
+  const all = loadAllCreds();
+  all.version = 2;
+  all.agents[id] = { ...c, openclawAgent: id };
+  writeAllCreds(all);
+}
+
+export function clearCreds(accountId) {
+  if (accountId === undefined || accountId === null) {
+    try { fs.unlinkSync(credsPath()); } catch (e) {}
+    return;
+  }
+  const id = String(accountId);
+  const all = loadAllCreds();
+  if (!all.agents[id]) return;
+  delete all.agents[id];
+  if (Object.keys(all.agents).length === 0) {
+    try { fs.unlinkSync(credsPath()); } catch (e) {}
+    return;
+  }
+  writeAllCreds(all);
+}
+
+export function listCredentialAgents() {
+  return Object.keys(loadAllCreds().agents);
+}
+
+/** Which OpenClaw agent a command belongs to: flag, runtime env, or the default agent. */
+export function resolveOpenClawAgentId(explicit) {
+  const raw = String(explicit || process.env.OPENCLAW_AGENT_ID || 'main').trim() || 'main';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(raw)) {
+    throw new Error('invalid OpenClaw agent id: ' + JSON.stringify(raw));
+  }
+  return raw;
+}
 
 export function isSecureUrl(raw) {
   try {

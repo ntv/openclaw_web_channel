@@ -1,6 +1,6 @@
 {
   "name": "@ntv/openclaw_web_channel",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "type": "module",
   "description": "BotCtrl web channel for OpenClaw: chat with your OpenClaw agent from any browser (one-to-one DM).",
   "license": "MIT",
@@ -17,9 +17,9 @@
   "engines": {
     "node": ">=22"
   },
-  "files": ["index.js", "channel.js", "api.js", "openclaw.plugin.json", "assets/icon.png", "README.md", "LICENSE"],
+  "files": ["index.js", "channel.js", "api.js", "accounts.js", "openclaw.plugin.json", "assets/icon.png", "README.md", "LICENSE"],
   "scripts": {
-    "test": "node --test test/api.test.mjs test/manifest.test.mjs"
+    "test": "node --test test/api.test.mjs test/accounts.test.mjs test/creds.test.mjs test/manifest.test.mjs"
   },
   "openclaw": {
     "extensions": ["./index.js"],
