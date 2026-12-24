@@ -1,0 +1,30 @@
+{
+  "id": "aichat",
+  "name": "openclaw_web_channel",
+  "description": "BotCtrl web channel for OpenClaw: a 1:1 direct-message conversation with your OpenClaw agent through any browser.",
+  "homepage": "https://www.botctrl.cn/",
+  "categories": ["channels"],
+  "channels": ["aichat"],
+  "cliCommands": [{ "name": "aichat", "description": "aichat channel management", "hasSubcommands": true }],
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "channelConfigs": {
+    "aichat": {
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "baseUrl": { "type": "string" },
+          "apiKey": { "type": "string" },
+          "allowFrom": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "uiHints": { "apiKey": { "label": "apiKey", "sensitive": true } }
+    }
+  }
+}

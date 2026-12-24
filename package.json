@@ -1,0 +1,40 @@
+{
+  "name": "@ntv/openclaw_web_channel",
+  "version": "0.2.2",
+  "type": "module",
+  "description": "BotCtrl web channel for OpenClaw: chat with your OpenClaw agent from any browser (one-to-one DM).",
+  "license": "MIT",
+  "author": "ntv-wangjian",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ntv/openclaw_web_channel.git"
+  },
+  "homepage": "https://github.com/ntv/openclaw_web_channel",
+  "bugs": {
+    "url": "https://github.com/ntv/openclaw_web_channel/issues"
+  },
+  "keywords": ["openclaw", "openclaw-plugin", "botctrl", "channel", "chat", "web", "remote", "wechat"],
+  "engines": {
+    "node": ">=22"
+  },
+  "files": ["index.js", "channel.js", "api.js", "openclaw.plugin.json", "assets/icon.png", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test test/api.test.mjs test/manifest.test.mjs"
+  },
+  "openclaw": {
+    "extensions": ["./index.js"],
+    "channel": {
+      "id": "aichat",
+      "label": "aichat",
+      "blurb": "Connect OpenClaw to a BotCtrl agent (1:1 DM)."
+    },
+    "cliCommands": [{ "name": "aichat", "description": "aichat channel management", "hasSubcommands": true }],
+    "compat": {
+      "pluginApi": ">=2026.12.0"
+    },
+    "build": {
+      "openclawVersion": "2026.12.0"
+    }
+  },
+  "peerDependencies": { "openclaw": ">=2026.12.0" }
+}

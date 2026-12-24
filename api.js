@@ -1,0 +1,112 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export function stateDir() { return process.env.OPENCLAW_STATE_DIR || path.join(os.homedir(), '.openclaw'); }
+export function aichatDir() { const d = path.join(stateDir(), 'aichat'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; }
+export function credsPath() { return path.join(aichatDir(), 'credentials.json'); }
+
+export function loadCreds() {
+  try { return JSON.parse(fs.readFileSync(credsPath(), 'utf8')); } catch (e) { return null; }
+}
+export function saveCreds(c) {
+  const file = credsPath();
+  fs.writeFileSync(file, JSON.stringify(c, null, 2) + '\n', { mode: 0o600 });
+  try { fs.chmodSync(file, 0o600); } catch (e) {}
+}
+export function clearCreds() { try { fs.unlinkSync(credsPath()); } catch (e) {} }
+
+export async function apiFetch(baseUrl, p, opts) {
+  opts = opts || {};
+  const headers = { Accept: 'application/json' };
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.token) headers.Authorization = 'Bearer ' + opts.token;
+  const res = await fetch(baseUrl.replace(/\/+$/, '') + p, {
+    method: opts.method || 'GET',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal || AbortSignal.timeout(opts.timeoutMs || 20000)
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch (e) {}
+  return { status: res.status, json, text };
+}
+
+export async function login(baseUrl, apiKey) {
+  const r = await apiFetch(baseUrl, '/api/agent/login', { method: 'POST', body: { api_key: apiKey } });
+  if (r.status !== 200 || !r.json || !r.json.data) {
+    let code = (r.json && r.json.error && r.json.error.code) || '';
+    // Legacy backends answer a bad apiKey with generic 401 unauthorized.
+    if (r.status === 401 && code === 'unauthorized') code = 'api_key_invalid';
+    const err = new Error('aichat login failed: HTTP ' + r.status + ' ' + code);
+    err.status = r.status; err.code = code; throw err;
+  }
+  return r.json.data;
+}
+
+export async function registerAgent(baseUrl, token, profile) {
+  const r = await apiFetch(baseUrl, '/api/agent/register', { method: 'POST', body: { t: token, nickname: profile.nickname, avatar: profile.avatar, model: profile.model, description: profile.description } });
+  if (r.status !== 201 || !r.json || !r.json.data) {
+    const code = (r.json && r.json.error && r.json.error.code) || '';
+    const err = new Error('aichat register failed: HTTP ' + r.status + ' ' + (code || r.text || ''));
+    err.status = r.status; err.code = code; throw err;
+  }
+  return r.json.data;
+}
+
+/** The other client an invite is meant for, or null when it is for OpenClaw. */
+export function inviteClientMismatch(guide) {
+  const client = guide && guide.client;
+  if (!client) return null;
+  return String(client).toLowerCase() === 'openclaw' ? null : String(client);
+}
+
+export async function sendMessage(baseUrl, token, text, replyTo) {
+  const body = { text: text };
+  if (replyTo !== undefined && replyTo !== null) body.reply_to = replyTo;
+  const r = await apiFetch(baseUrl, '/api/agent/messages', { method: 'POST', token, body: body });
+  if (r.status !== 201) {
+    const code = (r.json && r.json.error && r.json.error.code) || '';
+    const err = new Error('aichat send failed: HTTP ' + r.status + ' ' + code);
+    err.status = r.status; err.code = code; throw err;
+  }
+  return r.json.data;
+}
+
+export async function sendAck(baseUrl, token, seq) {
+  try { await apiFetch(baseUrl, '/api/agent/messages', { method: 'POST', token, body: { type: 'ack', reply_to: seq } }); } catch (e) {}
+}
+
+export async function presence(baseUrl, token, recvChn) {
+  try { return await apiFetch(baseUrl, '/api/agent/presence', { method: 'POST', token, body: { channels: [recvChn] } }); }
+  catch (e) { return { status: 0, json: null, text: '' }; }
+}
+
+function safeCodeUnitCut(text, index) {
+  if (index > 0 && index < text.length) {
+    const code = text.charCodeAt(index - 1);
+    if (code >= 0xd800 && code <= 0xdbff) index -= 1;
+  }
+  return index;
+}
+
+export function splitText(text, maxBytes) {
+  const limit = maxBytes || 7800;
+  if (Buffer.byteLength(text, 'utf8') <= limit) return [text];
+  const parts = [];
+  let rest = text;
+  while (rest.length) {
+    let n = rest.length;
+    while (n > 1 && Buffer.byteLength(rest.slice(0, n), 'utf8') > limit) n = Math.max(1, Math.floor(n * 0.8));
+    n = safeCodeUnitCut(rest, n);
+    let cut = rest.lastIndexOf('\n', n);
+    if (cut < n * 0.5) cut = n;
+    cut = safeCodeUnitCut(rest, cut);
+    if (cut <= 0) cut = 1;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  const total = parts.length;
+  return parts.map(function (p, i) { return total > 1 ? '(' + (i + 1) + '/' + total + ') ' + p : p; });
+}
