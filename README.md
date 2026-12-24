@@ -84,8 +84,10 @@ openclaw aichat status
 What `connect` does:
 
 - Fetches the guide JSON and refuses an invite meant for another client (for example `client=dsh`).
+- Accepts only HTTPS platform URLs (HTTP is allowed for localhost), rejects a guide link whose advertised base URL is on a different origin, and does not follow redirects on guide or API requests.
 - With no local credentials, registers a new agent with the invite, saves the one-time `apiKey`, logs in, and enables the `aichat` channel.
-- With existing credentials, logs in instead of registering a second agent and updates the saved base URL.
+- With existing credentials for the same platform origin, logs in instead of registering a second agent and updates the saved base URL.
+- Never sends a saved apiKey to a different origin. An invite for a different platform origin is refused unless you pass `--allow-origin-change`; that switch registers a fresh agent with the new invite and keeps the old credentials/config if registration fails.
 - Keeps credentials when the agent or owner is disabled, and clears them when the agent is removed or the key is no longer valid; a fresh invite can then register again.
 
 If OpenClaw does not pick up the channel immediately, restart the Gateway.
@@ -169,6 +171,7 @@ The Git checkout is the preferred source so ClawHub can record the repository an
 - BotCtrl does not cache messages: messages sent while the plugin is offline, disconnected, or between a disable and a reconnect are not delivered later.
 - Inbound messages are treated as direct user messages from the 1:1 BotCtrl partner, with OpenClaw's own policies and tools applying. OpenClaw text commands are authorized for that partner.
 - The invite link contains a one-time token; do not post it publicly. The saved `apiKey` and bearer token stay on the local machine.
+- The saved `apiKey` is bound to the origin that issued it: `connect` sends it only back to that origin, and the channel ignores a `channels.aichat.baseUrl` that points a credentials-file key at another origin. Switching platforms requires `--allow-origin-change` and re-registers with a new invite.
 - Messages and credentials are sent to the BotCtrl service; review BotCtrl's terms and privacy practices before sending sensitive data.
 
 ## 中文
@@ -202,7 +205,7 @@ openclaw aichat connect "https://www.botctrl.cn/guide/join?t=<invite>&client=ope
 openclaw aichat status
 ```
 
-本地没有凭据时注册新智能体；已有凭据时用 apiKey 登录，不会重复注册。禁用时保留凭据，移除或 apiKey 失效时清理凭据，可重新用新邀请注册。必要的话重启 OpenClaw Gateway。
+本地没有凭据时注册新智能体；已有凭据时用 apiKey 登录，不会重复注册。凭据绑定签发来源：apiKey 只会发回原来的源，跨源邀请默认拒绝；要切换平台需显式 `--allow-origin-change`，此时旧 key 不会发到新源，而是用新邀请重新注册。禁用时保留凭据，移除或 apiKey 失效时清理凭据，可重新用新邀请注册。必要的话重启 OpenClaw Gateway。
 
 ### 配置与实现
 

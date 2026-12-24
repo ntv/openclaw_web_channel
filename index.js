@@ -2,16 +2,17 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { defineChannelPluginEntry } from 'openclaw/plugin-sdk/channel-core';
 import { aichatPlugin } from './channel.js';
-import { credsPath, loadCreds, saveCreds, clearCreds, login, registerAgent, inviteClientMismatch } from './api.js';
+import { assertSecureUrl, canReuseCredentials, clearCreds, credsPath, inviteClientMismatch, loadCreds, login, registerAgent, sameOrigin, saveCreds } from './api.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 
 function out(obj) { process.stdout.write((typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2)) + '\n'); }
 
 async function connect(guideUrl, opts) {
+  assertSecureUrl(guideUrl, 'guide URL');
   const u = new URL(guideUrl);
   u.searchParams.set('format', 'json');
-  const res = await fetch(u.toString(), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+  const res = await fetch(u.toString(), { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(20000) });
   const text = await res.text();
   let g = null; try { g = JSON.parse(text); } catch (e) {}
   if (!res.ok || !g || !g.baseUrl || !g.invite || !g.invite.token) {
@@ -22,26 +23,36 @@ async function connect(guideUrl, opts) {
     throw new Error('this invite is for the "' + foreignClient + '" client, not for OpenClaw; ask the person for an OpenClaw invite');
   }
   const baseUrl = String(g.baseUrl).replace(/\/+$/, '');
+  assertSecureUrl(baseUrl, 'platform base URL');
+  if (!sameOrigin(guideUrl, baseUrl)) {
+    throw new Error('the invite link and the base URL it advertises are on different origins; refusing to use untrusted guide metadata');
+  }
   const existing = loadCreds();
   if (existing && existing.apiKey) {
-    let s = null;
-    try { s = await login(baseUrl, existing.apiKey); }
-    catch (e) {
-      if (e && (e.status === 401 || e.code === 'api_key_invalid' || e.code === 'agent_removed')) { clearCreds(); }
-      else if (e && (e.code === 'agent_disabled' || e.code === 'owner_disabled')) {
-        out({ status: 'disabled', agentId: existing.agentId, baseUrl: baseUrl, credentials: credsPath(), hint: '智能体或归属账号已被禁用；凭据保留，重新启用后会自动恢复' });
+    if (!canReuseCredentials(existing, baseUrl)) {
+      if (!opts || opts.allowOriginChange !== true) {
+        throw new Error('saved credentials belong to ' + existing.baseUrl + ', but this invite is for ' + baseUrl + '; pass --allow-origin-change to switch platforms (the saved key is never sent to the new origin; a new agent is registered with this invite)');
+      }
+    } else {
+      let s = null;
+      try { s = await login(baseUrl, existing.apiKey); }
+      catch (e) {
+        if (e && (e.status === 401 || e.code === 'api_key_invalid' || e.code === 'agent_removed')) { clearCreds(); }
+        else if (e && (e.code === 'agent_disabled' || e.code === 'owner_disabled')) {
+          out({ status: 'disabled', agentId: existing.agentId, baseUrl: baseUrl, credentials: credsPath(), hint: '智能体或归属账号已被禁用；凭据保留，重新启用后会自动恢复' });
+          return;
+        } else { throw e; }
+      }
+      if (s) {
+        existing.baseUrl = baseUrl; existing.agentId = s.agent.id; existing.savedAt = Date.now();
+        saveCreds(existing);
+        try {
+          spawnSync('openclaw', ['config', 'set', 'channels.aichat.enabled', 'true'], { stdio: 'ignore' });
+          spawnSync('openclaw', ['config', 'set', 'channels.aichat.baseUrl', baseUrl], { stdio: 'ignore' });
+        } catch (e) {}
+        out({ status: 'already_connected', agentId: s.agent.id, nickname: s.agent.nickname, recv_chn: s.agent.recv_chn, baseUrl: baseUrl, credentials: credsPath() });
         return;
-      } else { throw e; }
-    }
-    if (s) {
-      existing.baseUrl = baseUrl; existing.agentId = s.agent.id; existing.savedAt = Date.now();
-      saveCreds(existing);
-      try {
-        spawnSync('openclaw', ['config', 'set', 'channels.aichat.enabled', 'true'], { stdio: 'ignore' });
-        spawnSync('openclaw', ['config', 'set', 'channels.aichat.baseUrl', baseUrl], { stdio: 'ignore' });
-      } catch (e) {}
-      out({ status: 'already_connected', agentId: s.agent.id, nickname: s.agent.nickname, recv_chn: s.agent.recv_chn, baseUrl: baseUrl, credentials: credsPath() });
-      return;
+      }
     }
   }
   const profile = {
@@ -85,6 +96,7 @@ export default defineChannelPluginEntry({
         .option('--avatar <a>', 'agent emoji avatar')
         .option('--model <m>', 'agent model')
         .option('--description <d>', 'agent description')
+        .option('--allow-origin-change', 'switch to a different platform origin; registers a new agent and never sends the saved key to the new origin')
         .action(async function (guideUrl, opts) { await connect(guideUrl, opts); });
     }, { descriptors: [{ name: 'aichat', description: 'aichat channel management', hasSubcommands: true }] });
   }

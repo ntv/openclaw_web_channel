@@ -16,15 +16,55 @@ export function saveCreds(c) {
 }
 export function clearCreds() { try { fs.unlinkSync(credsPath()); } catch (e) {} }
 
+export function isSecureUrl(raw) {
+  try {
+    const u = new URL(raw);
+    if (u.username || u.password) return false;
+    if (u.protocol === 'https:') return true;
+    // Plain HTTP is only accepted for loopback (local development and tests).
+    return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1' || u.hostname === '[::1]');
+  } catch (e) { return false; }
+}
+
+export function assertSecureUrl(raw, label) {
+  if (!isSecureUrl(raw)) throw new Error((label || 'URL') + ' must be an HTTPS URL (HTTP is allowed only for localhost)');
+  return raw;
+}
+
+export function sameOrigin(left, right) {
+  try { return new URL(left).origin === new URL(right).origin; } catch (e) { return false; }
+}
+
+/** A saved apiKey may only be sent back to the origin it was issued by. */
+export function canReuseCredentials(creds, baseUrl) {
+  return !!(creds && creds.apiKey && creds.baseUrl && sameOrigin(creds.baseUrl, baseUrl));
+}
+
+/**
+ * Pick the channel endpoint. A key from the credentials file is bound to the
+ * origin saved with it, so a manually changed channels.aichat.baseUrl cannot
+ * redirect that key to another host. An explicit channels.aichat.apiKey is
+ * allowed to use the configured baseUrl.
+ */
+export function resolveBaseUrl(sectionApiKey, sectionBaseUrl, file) {
+  const fileBase = String((file && file.baseUrl) || '').replace(/\/+$/, '');
+  const sectionBase = String(sectionBaseUrl || '').replace(/\/+$/, '');
+  if (sectionApiKey) return sectionBase || fileBase;
+  return fileBase || sectionBase;
+}
+
 export async function apiFetch(baseUrl, p, opts) {
   opts = opts || {};
+  const target = baseUrl.replace(/\/+$/, '') + p;
+  if (!isSecureUrl(target)) throw new Error('refusing an insecure platform URL');
   const headers = { Accept: 'application/json' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.token) headers.Authorization = 'Bearer ' + opts.token;
-  const res = await fetch(baseUrl.replace(/\/+$/, '') + p, {
+  const res = await fetch(target, {
     method: opts.method || 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    redirect: 'error',
     signal: opts.signal || AbortSignal.timeout(opts.timeoutMs || 20000)
   });
   const text = await res.text();

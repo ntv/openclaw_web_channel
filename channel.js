@@ -1,6 +1,6 @@
 import { createChatChannelPlugin, createChannelPluginBase } from 'openclaw/plugin-sdk/channel-core';
 import { dispatchInboundDirectDm } from 'openclaw/plugin-sdk/channel-inbound';
-import { loadCreds, clearCreds, login, sendMessage, sendAck, presence, splitText } from './api.js';
+import { loadCreds, clearCreds, login, sendMessage, sendAck, presence, splitText, resolveBaseUrl } from './api.js';
 
 const sessions = new Map();
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -9,11 +9,12 @@ function isDisabledError(e) { return !!e && (e.code === 'agent_disabled' || e.co
 function accountFrom(cfg) {
   const section = (cfg && cfg.channels && cfg.channels.aichat) || {};
   const file = loadCreds() || {};
-  const baseUrl = section.baseUrl || file.baseUrl || '';
-  const apiKey = section.apiKey || file.apiKey || '';
+  const sectionApiKey = section.apiKey ? String(section.apiKey) : '';
+  const baseUrl = resolveBaseUrl(sectionApiKey, section.baseUrl || file.baseUrl, file);
+  const apiKey = sectionApiKey || file.apiKey || '';
   return {
     accountId: 'default',
-    baseUrl: baseUrl.replace(/\/+$/, ''),
+    baseUrl: baseUrl,
     apiKey: apiKey,
     allowFrom: Array.isArray(section.allowFrom) ? section.allowFrom.map(String) : [],
     enabled: section.enabled !== false && !!baseUrl && !!apiKey,
