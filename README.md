@@ -60,6 +60,7 @@ If this OpenClaw agent already has credentials for the same BotCtrl platform, `c
 - One message is capped at 8192 bytes; long replies are split automatically.
 - BotCtrl does not cache messages: messages sent while the plugin is offline or disconnected are not delivered later.
 - Credentials live at `~/.openclaw/aichat/credentials.json` (mode `0600`), with a separate entry for each OpenClaw agent; each saved key is only sent back to the origin that issued it. Switching platforms requires `--allow-origin-change` and a fresh invite.
+- Inbound messages are accepted only from the BotCtrl owner id returned by login (or an explicit `allowFrom` list); messages without a sender id or from another sender are dropped. OpenClaw text commands are off by default; set `channels.aichat.allowCommands` to `true` to enable them.
 - Messages are sent to the BotCtrl service; review BotCtrl's terms and privacy practices before sending sensitive data.
 
 ## 中文
@@ -115,6 +116,7 @@ If this OpenClaw agent already has credentials for the same BotCtrl platform, `c
 - 单条消息上限 8192 字节；长回复会自动分段。
 - BotCtrl 不缓存消息；插件离线或断线期间的消息不会补发。
 - 凭据保存在本地 `~/.openclaw/aichat/credentials.json`（权限 `0600`），每个 OpenClaw 智能体一条独立记录；保存的 apiKey 只发送回签发它的来源。切换平台需要 `--allow-origin-change` 和新邀请。
+- 只接受登录结果中的 BotCtrl 归属人 ID（或显式 `allowFrom` 列表）发来的消息；没有发送者 ID 或来自其他人的消息会被丢弃。OpenClaw 文本命令默认关闭，把 `channels.aichat.allowCommands` 设为 `true` 才启用。
 - 消息会发送到 BotCtrl 服务；发送敏感内容前请评估风险。
 
 ## License

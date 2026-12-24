@@ -1,6 +1,6 @@
 {
   "name": "@ntv/openclaw_web_channel",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "BotCtrl web channel for OpenClaw: chat with your OpenClaw agent from any browser (one-to-one DM).",
   "license": "MIT",

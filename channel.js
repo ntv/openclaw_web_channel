@@ -1,7 +1,7 @@
 import { createChatChannelPlugin, createChannelPluginBase } from 'openclaw/plugin-sdk/channel-core';
 import { dispatchInboundDirectDm } from 'openclaw/plugin-sdk/channel-inbound';
-import { clearCreds, login, sendMessage, sendAck, presence, splitText } from './api.js';
-import { accountFrom, defaultAccountId, listAccountIds } from './accounts.js';
+import { clearCreds, loadCreds, login, saveCreds, sendMessage, sendAck, presence, splitText } from './api.js';
+import { accountFrom, defaultAccountId, listAccountIds, senderAllowed } from './accounts.js';
 
 const sessions = new Map();
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -59,6 +59,13 @@ async function startAccount(ctx) {
     while (!stopped && !removed && !terminal) {
       try {
         const s = await ensureSession(account);
+        if (s.agent && s.agent.ownerId) {
+          const cred = loadCreds(accountId);
+          if (cred && String(cred.ownerId || '') !== String(s.agent.ownerId)) {
+            saveCreds(accountId, { ...cred, ownerId: String(s.agent.ownerId) });
+            Object.assign(account, accountFrom(ctx.cfg, accountId));
+          }
+        }
         const recv = s.agent.recv_chn;
         ctx.setStatus && ctx.setStatus({ accountId: accountId, running: true, connected: true });
         suspended = false;
@@ -117,25 +124,30 @@ async function startAccount(ctx) {
               }
             }
             if (msg.type === 'ack' || !msg.seq) continue;
-            const cur2 = sessions.get(accountId) || s;
-            await sendAck(account.baseUrl, cur2.token, msg.seq);
-            const senderId = String((msg.from && msg.from.id) || 'person');
-            if (account.allowFrom && account.allowFrom.length && !account.allowFrom.includes(senderId)) {
-              log.info && log.info('aichat: ignoring message from ' + senderId + ' (not in allowFrom)');
+            const senderId = msg.from && typeof msg.from.id === 'string' ? msg.from.id.trim() : '';
+            if (!senderId || !senderAllowed(account, senderId)) {
+              log.info && log.info('aichat: dropping message from unauthorized sender ' + (senderId || '(none)'));
               continue;
             }
+            const cur2 = sessions.get(accountId) || s;
+            await sendAck(account.baseUrl, cur2.token, msg.seq);
             const fromName = (msg.from && msg.from.name) || '对方';
             await dispatchInboundDirectDm({
               cfg: ctx.cfg, channel: 'aichat', channelLabel: 'aichat', accountId: accountId,
               peer: { kind: 'direct', id: accountId },
               senderId: senderId,
-              senderAddress: 'aichat:' + ((msg.from && msg.from.id) || 'person'),
+              senderAddress: 'aichat:' + senderId,
               recipientAddress: 'aichat:' + s.agent.id,
               conversationLabel: fromName,
               rawBody: msg.text, bodyForAgent: msg.text,
               messageId: 'aichat-' + s.agent.id + '-' + msg.seq,
-              commandAuthorized: true, channelIngress: 'unsupported', inboundAccessAuthorized: true,
-              assertAuthority: function () {},
+              commandAuthorized: account.allowCommands === true,
+              channelIngress: 'unsupported',
+              assertAuthority: function () {
+                const current = accountFrom(ctx.cfg, accountId);
+                if (!current.enabled || !current.apiKey) throw new Error('aichat account is not enabled');
+                if (!senderAllowed(current, senderId)) throw new Error('aichat sender is not authorized');
+              },
               deliver: async function (payload) {
                 const text = (payload && payload.text) || '';
                 if (text.trim()) await sendReply(account, text, msg.seq);

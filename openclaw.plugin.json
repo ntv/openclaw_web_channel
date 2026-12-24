@@ -21,6 +21,8 @@
           "baseUrl": { "type": "string" },
           "apiKey": { "type": "string" },
           "allowFrom": { "type": "array", "items": { "type": "string" } },
+          "allowCommands": { "type": "boolean" },
+          "ownerId": { "type": "string" },
           "defaultAccount": { "type": "string" },
           "accounts": {
             "type": "object",
@@ -31,7 +33,9 @@
                 "enabled": { "type": "boolean" },
                 "baseUrl": { "type": "string" },
                 "apiKey": { "type": "string" },
-                "allowFrom": { "type": "array", "items": { "type": "string" } }
+                "allowFrom": { "type": "array", "items": { "type": "string" } },
+                "allowCommands": { "type": "boolean" },
+                "ownerId": { "type": "string" }
               }
             }
           }

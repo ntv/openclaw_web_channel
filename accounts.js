@@ -29,12 +29,27 @@ export function accountFrom(cfg, accountId) {
   const sectionApiKey = merged.apiKey ? String(merged.apiKey) : '';
   const baseUrl = resolveBaseUrl(sectionApiKey, merged.baseUrl || file.baseUrl, file);
   const apiKey = sectionApiKey || file.apiKey || '';
+  const ownerId = merged.ownerId ? String(merged.ownerId) : (file.ownerId ? String(file.ownerId) : '');
+  const configuredAllowFrom = Array.isArray(merged.allowFrom) ? merged.allowFrom.map(String) : [];
+  // The platform binds each agent to one person. Default to that owner id and
+  // never treat an empty allowlist as "allow everyone".
+  const allowFrom = configuredAllowFrom.length > 0 ? configuredAllowFrom : (ownerId ? [ownerId] : []);
   return {
     accountId: id,
     baseUrl: baseUrl,
     apiKey: apiKey,
-    allowFrom: Array.isArray(merged.allowFrom) ? merged.allowFrom.map(String) : [],
+    ownerId: ownerId,
+    allowFrom: allowFrom,
+    allowCommands: merged.allowCommands === true,
     enabled: merged.enabled !== false && !!baseUrl && !!apiKey,
     configured: !!baseUrl && !!apiKey
   };
+}
+
+/** A sender is allowed only when it is explicitly present in a non-empty allowlist. */
+export function senderAllowed(account, senderId) {
+  const id = typeof senderId === 'string' ? senderId.trim() : '';
+  if (!id) return false;
+  const allowed = Array.isArray(account && account.allowFrom) ? account.allowFrom : [];
+  return allowed.length > 0 && allowed.includes(id);
 }

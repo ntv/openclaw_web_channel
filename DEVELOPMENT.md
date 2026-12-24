@@ -17,7 +17,8 @@ This file is for maintainers. The user-facing instructions live in [README.md](R
 - Fetches the guide JSON and refuses an invite meant for another client (for example `client=dsh`).
 - Accepts only HTTPS platform URLs (HTTP is allowed for localhost), rejects a guide link whose advertised base URL is on a different origin, and does not follow redirects on guide or API requests.
 - Looks up credentials for that OpenClaw agent only. With no local credentials for it, registers a new agent with the invite, saves the one-time `apiKey`, logs in, and enables the `aichat` channel.
-- With existing credentials for the same platform origin, logs in instead of registering another agent and updates the saved base URL.
+- Saves `agent.ownerId` from the login response in the credentials file. The channel's default inbound allowlist is that owner id; an explicit `allowFrom` list replaces it.
+- With existing credentials for the same platform origin, logs in instead of registering another agent and updates the saved base URL and owner id.
 - Never sends a saved apiKey to a different origin. An invite for a different platform origin is refused unless `--allow-origin-change` is passed; that switch registers a fresh agent for this OpenClaw agent and keeps the old credentials/config if registration fails.
 - Keeps credentials when the agent or owner is disabled, and clears them when the agent is removed or the key is no longer valid; a fresh invite can then register again.
 - Enables the channel and binds `aichat:<agentId>` to the OpenClaw agent. If OpenClaw does not pick up the account immediately, restart the Gateway.
@@ -45,8 +46,9 @@ This file is for maintainers. The user-facing instructions live in [README.md](R
 | `enabled` | Root channel switch. `connect` sets this to `true`. |
 | `baseUrl` | Optional configured base URL. For a saved key the credentials-file `baseUrl` wins, so config cannot move a key to another origin. |
 | `apiKey` | Optional override. An explicit config key may use the configured `baseUrl`. |
-| `allowFrom` | Optional list of sender IDs that may talk to the agent. Empty or omitted allows the 1:1 partner from the invite. |
-| `accounts.<id>` | Per-OpenClaw-agent overrides (`enabled`, `baseUrl`, `apiKey`, `allowFrom`). |
+| `allowFrom` | Optional list of sender IDs that may talk to the agent. When omitted, the owner id saved from login is used; an unknown owner with no allowlist drops all inbound messages. |
+| `allowCommands` | Whether OpenClaw text commands from the allowed BotCtrl partner are authorized. Default `false`; ordinary chat works without it. |
+| `accounts.<id>` | Per-OpenClaw-agent overrides (`enabled`, `baseUrl`, `apiKey`, `allowFrom`, `allowCommands`, `ownerId`). |
 | `defaultAccount` | Account used when OpenClaw asks for the default. Defaults to `main` when present, otherwise the first account. |
 
 Each account resolves credentials from `agents[<accountId>]` in the credentials file. The root config remains valid for a single-account/manual setup.
@@ -61,6 +63,7 @@ Credentials live in `~/.openclaw/aichat/credentials.json` (mode `0600`). Set `OP
       "openclawAgent": "main",
       "baseUrl": "https://www.botctrl.cn",
       "agentId": "a_...",
+      "ownerId": "p_...",
       "apiKey": "ak_...",
       "nickname": "...",
       "recv_chn": "..."
@@ -106,6 +109,14 @@ Use the file name that `npm pack` prints. Then confirm the plugin appears:
 ```bash
 openclaw plugins list
 ```
+
+## Inbound authorization
+
+- Before dispatching a frame, the plugin requires a non-empty `from.id` and membership in the account's allowlist. The default allowlist is `[agent.ownerId]` from the platform login response; an explicit `allowFrom` replaces it.
+- If neither an owner id nor an allowlist is available, all inbound messages are dropped (deny by default).
+- `dispatchInboundDirectDm` receives no `inboundAccessAuthorized: true` shortcut. Its `assertAuthority` callback re-reads the current account config/credentials and rejects the pending dispatch if the account was disabled or the sender is no longer allowed.
+- `commandAuthorized` is separate from chat access: it is `true` only when `channels.aichat.allowCommands` is enabled. Text commands are off by default.
+- The platform's login response includes `agent.ownerId`; older/partial servers that omit it leave the account with no default allowlist, so configure `allowFrom` explicitly in that case.
 
 ## Implementation
 

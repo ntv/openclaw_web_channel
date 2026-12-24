@@ -76,9 +76,10 @@ async function connect(guideUrl, opts) {
         } else { throw e; }
       }
       if (s) {
-        existing.baseUrl = baseUrl; existing.agentId = s.agent.id; existing.savedAt = Date.now();
+        existing.baseUrl = baseUrl; existing.agentId = s.agent.id; existing.ownerId = s.agent.ownerId || existing.ownerId; existing.savedAt = Date.now();
         saveCreds(openclawAgent, existing);
         const warnings = configureChannel(openclawAgent);
+        if (!s.agent.ownerId) warnings.push('the platform login response did not include agent.ownerId; inbound messages are dropped until channels.aichat.allowFrom is configured');
         out({ status: 'already_connected', openclawAgent: openclawAgent, agentId: s.agent.id, nickname: s.agent.nickname, recv_chn: s.agent.recv_chn, baseUrl: baseUrl, credentials: credsPath(), warnings: warnings.length ? warnings : undefined });
         return;
       }
@@ -92,8 +93,9 @@ async function connect(guideUrl, opts) {
   };
   const d = await registerAgent(baseUrl, g.invite.token, profile);
   const s = await login(baseUrl, d.apiKey);
-  saveCreds(openclawAgent, { baseUrl: baseUrl, agentId: s.agent.id, apiKey: d.apiKey, model: profile.model, nickname: s.agent.nickname, avatar: s.agent.avatar, channels: [s.agent.recv_chn], savedAt: Date.now() });
+  saveCreds(openclawAgent, { baseUrl: baseUrl, agentId: s.agent.id, ownerId: s.agent.ownerId || null, apiKey: d.apiKey, model: profile.model, nickname: s.agent.nickname, avatar: s.agent.avatar, channels: [s.agent.recv_chn], savedAt: Date.now() });
   const warnings = configureChannel(openclawAgent);
+  if (!s.agent.ownerId) warnings.push('the platform login response did not include agent.ownerId; inbound messages are dropped until channels.aichat.allowFrom is configured');
   out({ status: 'registered', openclawAgent: openclawAgent, agentId: s.agent.id, nickname: s.agent.nickname, recv_chn: s.agent.recv_chn, baseUrl: baseUrl, credentials: credsPath(), warnings: warnings.length ? warnings : undefined, hint: '已保存凭据并绑定到 OpenClaw 智能体 ' + openclawAgent + '；OpenClaw 渠道加载后自动连接（必要时重启 Gateway 使账号生效）' });
 }
 

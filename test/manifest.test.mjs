@@ -30,6 +30,7 @@ test('manifest declares exactly one category and the aichat channel', () => {
   assert.equal(manifest.channelConfigs?.aichat?.schema?.properties?.baseUrl?.type, 'string');
   assert.equal(manifest.channelConfigs?.aichat?.schema?.properties?.accounts?.type, 'object');
   assert.equal(manifest.channelConfigs?.aichat?.schema?.properties?.accounts?.additionalProperties?.properties?.apiKey?.type, 'string');
+  assert.equal(manifest.channelConfigs?.aichat?.schema?.properties?.allowCommands?.type, 'boolean');
 });
 
 // Top-level PluginManifest fields in OpenClaw 2026.12.19. ClawHub's inspector
